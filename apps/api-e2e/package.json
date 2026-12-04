@@ -1,0 +1,34 @@
+{
+  "name": "@org/api-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "implicitDependencies": [
+      "@org/api"
+    ],
+    "targets": {
+      "test": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/api-e2e",
+          "command": "jest --passWithNoTests"
+        },
+        "outputs": [
+          "{projectRoot}/test-output/jest/coverage"
+        ],
+        "dependsOn": ["@org/api:build", "@org/api:serve"]
+      },
+      "e2e": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/api-e2e",
+          "command": "jest --passWithNoTests"
+        },
+        "outputs": [
+          "{projectRoot}/test-output/jest/coverage"
+        ],
+        "dependsOn": ["@org/api:build", "@org/api:serve"]
+      }
+    }
+  }
+}

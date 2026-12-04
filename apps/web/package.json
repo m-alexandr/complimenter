@@ -1,0 +1,69 @@
+{
+  "name": "@org/web",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "sourceRoot": "apps/web/src",
+    "targets": {
+      "dev": {
+        "continuous": true,
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/web",
+          "command": "next dev --port 4200"
+        },
+        "configurations": {},
+        "readyWhen": {
+          "url": "http://localhost:4200"
+        }
+      },
+      "start": {
+        "continuous": true,
+        "dependsOn": [
+          "build"
+        ],
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/web",
+          "command": "next start --port 4200"
+        },
+        "configurations": {},
+        "readyWhen": {
+          "url": "http://localhost:4200"
+        }
+      },
+      "serve-static": {
+        "continuous": true,
+        "dependsOn": [
+          "build"
+        ],
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/web",
+          "command": "next start --port 4200"
+        },
+        "configurations": {},
+        "readyWhen": {
+          "url": "http://localhost:4200"
+        }
+      },
+      "serve": {
+        "continuous": true,
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "apps/web",
+          "command": "next dev --port 4200"
+        },
+        "configurations": {},
+        "readyWhen": {
+          "url": "http://localhost:4200"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "next": "~16.4.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

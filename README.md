@@ -1,3 +1,53 @@
+# Complimenter
+
+Nx monorepo with two applications:
+
+| Project    | Stack                 | Dev URL                 |
+| ---------- | --------------------- | ----------------------- |
+| `@org/api` | NestJS (webpack)      | http://localhost:3000/api |
+| `@org/web` | Next.js 16 (App Dir)  | http://localhost:4200   |
+
+## Run both apps (development)
+
+```sh
+npm run dev
+```
+
+That runs `@org/api:serve` and `@org/web:serve` in parallel, each with hot reload.
+
+### Run a single app
+
+```sh
+npm run dev:api   # nx run @org/api:serve  → http://localhost:3000/api
+npm run dev:web   # nx run @org/web:serve  → http://localhost:4200
+```
+
+## Build & production start
+
+```sh
+npm run build        # nx run-many -t build -p @org/api,@org/web
+npm run start        # production servers for both
+npm run start:api    # nx run @org/api:serve:production
+npm run start:web    # nx run @org/web:start  → http://localhost:4200
+```
+
+## Tests, lint & typecheck
+
+```sh
+npm run test         # unit tests (Vitest) + api-e2e (Jest)
+npm run test:e2e     # Playwright (web-e2e) + Jest (api-e2e)
+npm run lint         # oxlint
+npm run typecheck    # tsc project references
+npm run graph        # nx graph
+```
+
+## Environment
+
+See `apps/api/.env.example` and `apps/web/.env.example`. The API allows the web
+origin via `CORS_ORIGIN` (defaults to `http://localhost:4200`).
+
+---
+
 # New Nx Repository
 
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>

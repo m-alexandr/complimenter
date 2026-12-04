@@ -48,3 +48,15 @@ Thumbs.db
 .nx/polygraph
 .nx/self-healing
 .nx/migrate-runs
+vitest.config.*.timestamp*
+.vitest
+
+# Next.js
+.next
+out
+test-output
+
+# local env overrides
+.env
+.env.local
+.env.*.local
