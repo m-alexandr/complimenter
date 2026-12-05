@@ -1,0 +1,58 @@
+{
+  "name": "@org/db",
+  "version": "0.0.1",
+  "private": true,
+  "types": "./src/index.ts",
+  "main": "./src/index.ts",
+  "nx": {
+    "name": "@org/db",
+    "tags": [
+      "type:lib"
+    ],
+    "targets": {
+      "generate": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "packages/db",
+          "command": "prisma generate"
+        }
+      },
+      "migrate": {
+        "executor": "nx:run-commands",
+        "dependsOn": ["generate"],
+        "options": {
+          "cwd": "packages/db",
+          "command": "prisma migrate deploy"
+        }
+      },
+      "migrate:dev": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "packages/db",
+          "command": "prisma migrate dev"
+        }
+      },
+      "push": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "packages/db",
+          "command": "prisma db push"
+        }
+      },
+      "studio": {
+        "executor": "nx:run-commands",
+        "options": {
+          "cwd": "packages/db",
+          "command": "prisma studio"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "generate": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "migrate:dev": "prisma migrate dev",
+    "push": "prisma db push",
+    "studio": "prisma studio"
+  }
+}

@@ -60,3 +60,9 @@ test-output
 .env
 .env.local
 .env.*.local
+.env
+.storage
+.pgdata
+
+# Prisma client is generated from packages/db/prisma/schema.prisma
+/packages/db/src/generated

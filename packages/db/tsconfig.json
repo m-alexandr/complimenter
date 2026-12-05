@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "composite": true,
+    "emitDeclarationOnly": true
+  },
+  "include": ["src/**/*.ts", "prisma.config.ts"]
+}

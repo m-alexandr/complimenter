@@ -1,0 +1,299 @@
+// Prisma schema for the Complimenter PostgreSQL database.
+// Migrations live in prisma/migrations; the client is generated into src/generated.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums ----------
+
+enum Relationship {
+  wife
+  husband
+  mother
+  father
+  partner
+  friend
+  other
+  @@map("relationship")
+}
+
+
+enum VisionStatus {
+  pending
+  done
+  failed
+  skipped
+  @@map("vision_status")
+}
+
+
+enum ChannelKey {
+  tg
+  email
+  push
+  @@map("channel_key")
+}
+
+
+enum ComplimentSource {
+  schedule
+  manual_request
+  @@map("compliment_source")
+}
+
+
+enum ComplimentStatus {
+  generated
+  delivered
+  partially_delivered
+  failed
+  @@map("compliment_status")
+}
+
+
+enum FeedbackKind {
+  positive
+  negative
+  @@map("feedback_kind")
+}
+
+
+enum FeedbackReason {
+  too_generic
+  inappropriate
+  too_flirty
+  inaccurate
+  other
+  @@map("feedback_reason")
+}
+
+
+enum AttemptStatus {
+  ok
+  fail
+  @@map("attempt_status")
+}
+
+
+// ---------- Users & auth ----------
+
+model User {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  googleSub String   @unique @map("google_sub")
+  email     String
+  name      String?
+  avatarUrl String?  @map("avatar_url")
+  timezone  String   @default("Europe/Moscow")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  accounts         Account[]
+  sessions         Session[]
+  persons          Person[]
+  channels         UserChannel[]
+  schedules        Schedule[]
+  compliments      Compliment[]
+  mobileAuthCodes  MobileAuthCode[]
+  tgConnectCodes   TgConnectCode[]
+  emailVerifyCodes EmailVerifyCode[]
+  rateLimits       RateLimit[]
+
+  @@map("users")
+}
+
+/// Auth.js-compatible account table (kept for adapter parity).
+model Account {
+  userId            String  @map("user_id") @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refreshToken      String? @map("refresh_token")
+  accessToken       String? @map("access_token")
+  expiresAt         Int?    @map("expires_at")
+  tokenType         String? @map("token_type")
+  scope             String?
+  idToken           String? @map("id_token")
+  sessionState      String? @map("session_state")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  sessionToken String   @id @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime @db.Timestamptz(6)
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+model MobileAuthCode {
+  code      String    @id
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mobile_auth_codes")
+}
+
+model TgConnectCode {
+  code      String    @id
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tg_connect_codes")
+}
+
+model EmailVerifyCode {
+  code      String    @id
+  userId    String    @map("user_id") @db.Uuid
+  email     String
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_verify_codes")
+}
+
+// ---------- Domain ----------
+
+model Person {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String       @map("user_id") @db.Uuid
+  name             String
+  relationship     Relationship
+  photoKey         String       @map("photo_key")
+  visionAttributes Json?        @map("vision_attributes") @db.JsonB
+  visionStatus     VisionStatus @default(pending) @map("vision_status")
+  visionError      String?      @map("vision_error")
+  visionModel      String?      @map("vision_model")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules  Schedule[]
+  compliments Compliment[]
+
+  @@index([userId], map: "persons_user_idx")
+  @@map("persons")
+}
+
+model UserChannel {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String     @map("user_id") @db.Uuid
+  channel    ChannelKey
+  config     Json       @default("{}") @db.JsonB
+  verifiedAt DateTime?  @map("verified_at") @db.Timestamptz(6)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel], map: "user_channels_user_channel_uniq")
+  @@map("user_channels")
+}
+
+model Schedule {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  personId  String       @map("person_id") @db.Uuid
+  cron      String
+  channels  ChannelKey[]
+  isActive  Boolean      @default(true) @map("is_active")
+  nextRunAt DateTime?    @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt DateTime?    @map("last_run_at") @db.Timestamptz(6)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person      Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  compliments Compliment[]
+
+  @@index([nextRunAt], map: "schedules_due_idx")
+  @@index([userId], map: "schedules_user_idx")
+  @@map("schedules")
+}
+
+model Compliment {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String            @map("user_id") @db.Uuid
+  personId          String            @map("person_id") @db.Uuid
+  scheduleId        String?           @map("schedule_id") @db.Uuid
+  runFor            DateTime?         @map("run_for") @db.Timestamptz(6)
+  text              String
+  promptVersion     String            @map("prompt_version")
+  model             String
+  source            ComplimentSource  @default(schedule)
+  status            ComplimentStatus  @default(generated)
+  regeneratedFromId String?           @map("regenerated_from_id") @db.Uuid
+  readAt            DateTime?         @map("read_at") @db.Timestamptz(6)
+  generatedAt       DateTime          @default(now()) @map("generated_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?         @map("delivered_at") @db.Timestamptz(6)
+  feedback          FeedbackKind?
+  feedbackReason    FeedbackReason?   @map("feedback_reason")
+  feedbackNote      String?           @map("feedback_note")
+  feedbackAt        DateTime?         @map("feedback_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  schedule Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  deliveryAttempts DeliveryAttempt[]
+
+  @@unique([scheduleId, runFor], map: "compliments_run_uniq")
+  @@index([userId, generatedAt], map: "compliments_user_time_idx")
+  @@index([personId, feedback, generatedAt], map: "compliments_person_feedback_idx")
+  @@map("compliments")
+}
+
+model DeliveryAttempt {
+  id           BigInt        @id @default(autoincrement())
+  complimentId String        @map("compliment_id") @db.Uuid
+  channel      String
+  attemptNo    Int           @map("attempt_no")
+  status       AttemptStatus
+  error        String?
+  attemptedAt  DateTime      @default(now()) @map("attempted_at") @db.Timestamptz(6)
+
+  compliment Compliment @relation(fields: [complimentId], references: [id], onDelete: Cascade)
+
+  @@index([complimentId], map: "delivery_attempts_compliment_idx")
+  @@map("delivery_attempts")
+}
+
+model RateLimit {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  scope       String
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  count       Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scope, windowStart], map: "rate_limits_uniq")
+  @@map("rate_limits")
+}

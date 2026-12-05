@@ -4,6 +4,9 @@
   "private": true,
   "nx": {
     "targets": {
+      "build": {
+        "dependsOn": ["^build", "@org/db:generate"]
+      },
       "prune-lockfile": {
         "dependsOn": [
           "build"
@@ -75,6 +78,16 @@
         "readyWhen": {
           "port": 3000
         }
+      },
+      "typecheck": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "dependsOn": ["^typecheck", "@org/db:generate"],
+        "options": {
+          "cwd": "apps/api",
+          "command": "tsc -p tsconfig.app.json --noEmit"
+        },
+        "configurations": {}
       }
     }
   },

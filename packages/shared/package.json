@@ -1,0 +1,13 @@
+{
+  "name": "@org/shared",
+  "version": "0.0.1",
+  "private": true,
+  "types": "./src/index.ts",
+  "main": "./src/index.ts",
+  "nx": {
+    "name": "@org/shared",
+    "tags": [
+      "type:lib"
+    ]
+  }
+}

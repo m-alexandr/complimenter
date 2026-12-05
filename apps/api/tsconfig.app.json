@@ -3,13 +3,27 @@
   "compilerOptions": {
     "outDir": "dist",
     "types": ["node"],
-    "rootDir": "src",
     "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "target": "es2021"
+    "target": "es2021",
+    "paths": {
+      "@org/shared": ["../../packages/shared/src/index.ts"],
+      "@org/shared/*": ["../../packages/shared/src/*"],
+      "@org/db": ["../../packages/db/src/index.ts"],
+      "@org/db/*": ["../../packages/db/src/*"]
+    },
+    "noEmit": false,
+    "composite": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "rootDir": "../.."
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../../packages/shared/src/**/*.ts",
+    "../../packages/db/src/**/*.ts"
+  ],
   "exclude": [
     "out-tsc",
     "dist",
@@ -25,5 +39,13 @@
     "src/**/*.spec.js",
     "src/**/*.test.jsx",
     "src/**/*.spec.jsx"
+  ],
+  "references": [
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/db"
+    }
   ]
 }

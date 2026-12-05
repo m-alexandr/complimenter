@@ -10,7 +10,10 @@
         "executor": "nx:run-commands",
         "options": {
           "cwd": "apps/web",
-          "command": "next dev --port 4200"
+          "command": "next dev --port 4200",
+          "env": {
+            "NODE_ENV": "development"
+          }
         },
         "configurations": {},
         "readyWhen": {
@@ -25,7 +28,10 @@
         "executor": "nx:run-commands",
         "options": {
           "cwd": "apps/web",
-          "command": "next start --port 4200"
+          "command": "next start --port 4200",
+          "env": {
+            "NODE_ENV": "development"
+          }
         },
         "configurations": {},
         "readyWhen": {
@@ -40,7 +46,10 @@
         "executor": "nx:run-commands",
         "options": {
           "cwd": "apps/web",
-          "command": "next start --port 4200"
+          "command": "next start --port 4200",
+          "env": {
+            "NODE_ENV": "development"
+          }
         },
         "configurations": {},
         "readyWhen": {
@@ -52,11 +61,47 @@
         "executor": "nx:run-commands",
         "options": {
           "cwd": "apps/web",
-          "command": "next dev --port 4200"
+          "command": "next dev --port 4200",
+          "env": {
+            "NODE_ENV": "development"
+          }
         },
         "configurations": {},
         "readyWhen": {
           "url": "http://localhost:4200"
+        }
+      },
+      "build": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "dependsOn": [
+          "^build",
+          "^typecheck"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          {
+            "externalDependencies": [
+              "next"
+            ]
+          },
+          {
+            "dependentTasksOutputFiles": "**/*.d.ts",
+            "transitive": true
+          }
+        ],
+        "outputs": [
+          "{workspaceRoot}/apps/web/.next/!(cache)/**/*",
+          "{workspaceRoot}/apps/web/.next/!(cache)"
+        ],
+        "options": {
+          "cwd": "apps/web",
+          "tty": false,
+          "command": "next build",
+          "env": {
+            "NODE_ENV": "production"
+          }
         }
       }
     }

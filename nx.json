@@ -82,7 +82,7 @@
   },
   "targetDefaults": {
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@org/db:generate"]
     },
     "serve": {
       "continuous": true

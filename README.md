@@ -1,159 +1,141 @@
-# Complimenter
+# Комплименты
 
-Nx monorepo with two applications:
+Приложение, которое по расписанию пишет тёплые комплименты близким людям:
+пользователь загружает фото человека, vision-модель извлекает детали внешности,
+LLM пишет комплимент, а доставка идёт в Telegram / email / push. Оценки 👍/👎
+влияют на следующие генерации.
 
-| Project    | Stack                 | Dev URL                 |
-| ---------- | --------------------- | ----------------------- |
-| `@org/api` | NestJS (webpack)      | http://localhost:3000/api |
-| `@org/web` | Next.js 16 (App Dir)  | http://localhost:4200   |
+## Стек
 
-## Run both apps (development)
+| Слой      | Технология                                                        |
+| --------- | ----------------------------------------------------------------- |
+| Монорепо  | **Nx 24** (решение вместо Turborepo — см. `DECISIONS.md`)          |
+| `@org/api`| **NestJS 12** + Prisma ORM + pg-boss (worker внутри процесса)      |
+| `@org/web`| **Next.js 16** (App Router) + React 19 + Zustand + Tailwind v4     |
+| `@org/shared` | Zod-схемы, типы каналов, константы лимитов                     |
+| `@org/db` | Prisma-схема, миграции и сгенерированный клиент                     |
+| БД        | PostgreSQL 16                                                      |
 
-```sh
+Актуальные отклонения от исходной спецификации и причины зафиксированы в
+[`DECISIONS.md`](./DECISIONS.md).
+
+## Быстрый старт
+
+```bash
+npm install
+
+# 1. База. Пример — локальный кластер на 5433 (Docker не требуется):
+mkdir -p .pgdata && echo postgres > /tmp/pgpw.txt
+"/c/Program Files/PostgreSQL/16/bin/initdb" -D .pgdata -U postgres --pwfile=/tmp/pgpw.txt -E UTF8 --locale=C -A scram-sha-256
+"/c/Program Files/PostgreSQL/16/bin/pg_ctl" -D .pgdata -o "-p 5433" -l /tmp/pg.log start
+"/c/Program Files/PostgreSQL/16/bin/psql" -h 127.0.0.1 -p 5433 -U postgres -c "create database complimenter;"
+
+# 2. Переменные окружения
+cp .env.example .env
+
+# 3. Prisma-клиент и миграции
+npx nx run @org/db:generate
+npx nx run @org/db:migrate
+
+# 4. Оба приложения (API :3000, web :4200)
 npm run dev
 ```
 
-That runs `@org/api:serve` and `@org/web:serve` in parallel, each with hot reload.
+Открыть http://localhost:4200. Пока нет ключей Google, кнопка «Войти через
+Google» использует dev-заглушку и логинит демо-пользователя.
 
-### Run a single app
+## Команды
 
-```sh
-npm run dev:api   # nx run @org/api:serve  → http://localhost:3000/api
-npm run dev:web   # nx run @org/web:serve  → http://localhost:4200
-```
-
-## Build & production start
-
-```sh
-npm run build        # nx run-many -t build -p @org/api,@org/web
-npm run start        # production servers for both
-npm run start:api    # nx run @org/api:serve:production
-npm run start:web    # nx run @org/web:start  → http://localhost:4200
-```
-
-## Tests, lint & typecheck
-
-```sh
-npm run test         # unit tests (Vitest) + api-e2e (Jest)
-npm run test:e2e     # Playwright (web-e2e) + Jest (api-e2e)
+```bash
+npm run dev          # API + web с hot reload
+npm run dev:api      # только API      -> http://localhost:3000/api
+npm run dev:web      # только web      -> http://localhost:4200
+npm run build        # production-сборка обоих
+npm run start        # production-запуск обоих
+npm run test         # unit-тесты (Vitest)
 npm run lint         # oxlint
-npm run typecheck    # tsc project references
-npm run graph        # nx graph
+npm run typecheck    # tsc по всем проектам
+npx nx run @org/db:generate    # сгенерировать Prisma-клиент из схемы
+npx nx run @org/db:migrate     # применить готовые миграции (deploy)
+npx nx run @org/db:migrate:dev # создать миграцию после правки schema.prisma
+npx nx run @org/db:studio      # Prisma Studio
+npm run db:generate            # то же самое, короткие алиасы
+npm run db:migrate
+npm run db:migrate:dev
+npm run db:studio
+npx nx graph                  # граф проектов
 ```
 
-## Environment
-
-See `apps/api/.env.example` and `apps/web/.env.example`. The API allows the web
-origin via `CORS_ORIGIN` (defaults to `http://localhost:4200`).
-
----
-
-# New Nx Repository
-
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
-
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
-
-[Learn more about this workspace setup and its capabilities](https://nx.dev/docs/technologies/typescript/introduction?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
-
-🚀 If you haven't connected to Nx Cloud yet, [complete your setup here](https://cloud.nx.app/get-started). Get faster builds with remote caching, distributed task execution, and self-healing CI. [See how your workspace can benefit](#nx-cloud).
-
-## Generate a library
-
-```sh
-npx nx g @nx/js:lib packages/pkg1 --publishable --importPath=@my-org/pkg1
-```
-
-## Run tasks
-
-To build the library use:
-
-```sh
-npx nx run pkg1:build
-```
-
-To run any task with Nx use:
-
-```sh
-npx nx run <project-name>:<target>
-```
-
-These targets are either [inferred automatically](https://nx.dev/docs/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/docs/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Versioning and releasing
-
-To version and release the library use
+## Структура
 
 ```
-npx nx release
+apps/
+  api/                     NestJS: контроллеры §15, vision/LLM-провайдеры,
+                           реестр каналов, диспетчер доставки, воркер pg-boss
+  web/                     Next.js: инбокс, профили, расписания, карточка
+                           комплимента, каналы, настройки, /auth/mobile
+packages/
+  db/                      Prisma: schema.prisma, миграции, клиент
+  shared/                  Zod-схемы, типы, константы
 ```
 
-Pass `--dry-run` to see what would happen without actually releasing the library.
+## Провайдеры и заглушки
 
-[Learn more about Nx release &raquo;](https://nx.dev/docs/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Всё внешнее спрятано за env-переключателями, поэтому сквозной сценарий работает
+без ключей:
 
-## Keep TypeScript project references up to date
+| Переменная         | Значения                 | Без ключа (mock)                          |
+| ------------------ | ------------------------ | ----------------------------------------- |
+| `VISION_PROVIDER`  | `gemini` / `openai` / `mock` | детерминированные атрибуты            |
+| `LLM_PROVIDER`     | `gemini` / `openai` / `mock` | шаблонный комплимент                  |
+| `STORAGE_PROVIDER` | `s3` / `local`           | файлы в `.storage`                        |
+| `AUTH_GOOGLE_ID`   | пусто                    | `idToken: dev:<sub>:<email>`              |
+| `RESEND_API_KEY`   | пусто                    | код подтверждения пишется в лог API       |
+| `TG_BOT_TOKEN`     | пусто                    | отправка логируется, не уходит            |
+| `FCM_PROJECT_ID`   | пусто                    | push логируется, не уходит                |
 
-Nx automatically updates TypeScript [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in `tsconfig.json` files to ensure they remain accurate based on your project dependencies (`import` or `require` statements). This sync is automatically done when running tasks such as `build` or `typecheck`, which require updated references to function correctly.
+## API
 
-To manually trigger the process to sync the project graph dependencies information to the TypeScript project references, run the following command:
+Все эндпоинты под `/api`, ошибки в едином формате
+`{ "error": { "code", "message", "details?" } }`. Коды: `unauthorized`,
+`forbidden`, `not_found`, `validation_error`, `rate_limited`, `conflict`,
+`payload_too_large`, `internal_error`.
 
-```sh
-npx nx sync
+Полный контракт — §15 спецификации. Реализовано:
+
+- `POST /api/auth/mobile`, `POST /api/auth/mobile/exchange`, `POST /api/auth/signout`
+- `GET|POST /api/persons`, `GET|PATCH|DELETE /api/persons/:id`, `POST /api/persons/:id/reanalyze`
+- `GET|POST /api/schedules`, `PATCH|DELETE /api/schedules/:id`, `GET /api/schedules/preview`
+- `GET /api/compliments`, `GET /api/compliments/:id`, `POST /api/compliments/request`,
+  `POST /api/compliments/:id/regenerate`, `PATCH /api/compliments/:id/feedback`,
+  `GET /api/compliments/unread-count`
+- `GET /api/channels`, `POST /api/channels/tg/connect`, `DELETE /api/channels/tg`,
+  `POST /api/channels/email/request`, `POST /api/channels/email/verify`,
+  `DELETE /api/channels/email`, `POST /api/channels/push/register`,
+  `DELETE /api/channels/push/token`
+- `GET|PATCH|DELETE /api/me`, `POST /api/webhooks/tg`, `GET /api/health`
+
+## Лимиты
+
+30 профилей, 7 активных расписаний, 20 ручных запросов в сутки, 5 в час на
+профиль, 3 регенерации в час, минимальный интервал cron — 6 часов, фото до
+10 МБ, комментарий к 👎 — до 300 символов.
+
+## Тесты
+
+```bash
+npm run test
 ```
 
-You can enforce that the TypeScript project references are always in the correct state when running in CI by adding a step to your CI job configuration that runs the following command:
+Покрыто: `computeNext`/`validateCron` (включая переходы DST в Europe/Berlin),
+`VisionAttributesSchema` (10 кейсов, включая null-поля), `buildPrompt`
+(снапшоты для «есть/нет атрибутов», «есть/нет негативных примеров»), валидация
+текста комплимента (длина, запрещённые слова, возраст числом), константы лимитов.
 
-```sh
-npx nx sync:check
-```
+## Мобильная оболочка
 
-[Learn more about nx sync](https://nx.dev/reference/nx-commands#sync)
-
-## Nx Cloud
-
-Nx Cloud ensures a [fast and scalable CI](https://nx.dev/nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/docs/features/ci-features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/docs/features/ci-features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/docs/features/ci-features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/docs/features/ci-features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Set up CI (non-Github Actions CI)
-
-**Note:** This is only required if your CI provider is not GitHub Actions.
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
-```
-
-[Learn more about Nx on CI](https://nx.dev/docs/features/ci-features?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Install Nx Console
-
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
-
-[Install Nx Console &raquo;](https://nx.dev/docs/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## 🔗 Learn More
-
-- [Nx Documentation](https://nx.dev/docs)
-- [Crafting Your Workspace Tutorial](https://nx.dev/docs/getting-started/tutorials/crafting-your-workspace)
-- [Module Boundaries](https://nx.dev/docs/features/enforce-module-boundaries)
-- [Releasing Packages](https://nx.dev/docs/features/manage-releases)
-- [Nx Plugins](https://nx.dev/docs/concepts/nx-plugins)
-- [Nx Cloud](https://nx.dev/nx-cloud)
-
-## 💬 Community
-
-Join the Nx community:
-
-- [Discord](https://go.nx.dev/community)
-- [X (Twitter)](https://twitter.com/nxdevtools)
-- [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [YouTube](https://www.youtube.com/@nxdevtools)
-- [Blog](https://nx.dev/blog)
+По решению заказчика iOS/macOS не собираются — вместо них заглушки. Серверная
+часть мобильного входа готова: `POST /api/auth/mobile` → одноразовый код
+(TTL 60 с) → `/auth/mobile?code=…` в WebView → cookie-сессия. Push-регистрация
+(`POST /api/channels/push/register`) и deep-link на `/compliments/:id` тоже
+готовы.
