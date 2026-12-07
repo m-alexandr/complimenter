@@ -15,6 +15,18 @@ export class ApiClientError extends Error {
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api';
 
+/**
+ * Any 401 outside the auth endpoints means the session died under us (expired,
+ * revoked on another device, account deleted). The shell listens for this and
+ * flips back to the login screen instead of leaving a half-empty app.
+ */
+export const SESSION_EXPIRED_EVENT = 'cmpl:session-expired';
+
+function notifySessionExpired(path: string) {
+  if (path.startsWith('/auth/') || path === '/me') return;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -32,6 +44,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const err = data as ApiErrorBody | null;
+    if (res.status === 401) notifySessionExpired(path);
     throw new ApiClientError(
       err?.error?.code ?? 'internal_error',
       err?.error?.message ?? `HTTP ${res.status}`,
@@ -103,8 +116,9 @@ export interface Channel {
 
 export interface Me {
   id: string;
-  email: string;
+  email: string | null;
   name: string | null;
+  tgUsername: string | null;
   avatarUrl: string | null;
   timezone: string;
   limits: {

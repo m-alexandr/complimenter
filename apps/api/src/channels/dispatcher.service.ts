@@ -35,11 +35,15 @@ export class DispatcherService {
    *
    * @param attemptNo 1-based; callers re-invoke with a higher number after a
    *                  pg-boss delay to implement FR-5.2.
+   * @param opts.final	 a manual send has nobody to retry it, so its failures must
+   *                  settle the status now instead of waiting for a worker that
+   *                  will never run.
    */
   async dispatch(
     complimentId: string,
     channelKeys: ChannelKey[],
     attemptNo = 1,
+    opts: { final?: boolean } = {},
   ): Promise<DispatchOutcome[]> {
     const compliment = await this.db.compliment.findUnique({
       where: { id: complimentId },
@@ -61,6 +65,10 @@ export class DispatcherService {
     const outcomes = await Promise.all(
       channelKeys.map((key) => this.attempt(key, payload, configs, attemptNo)),
     );
+    // A caller that cannot retry (manual send) turns every failure into a final
+    // one, so `settleStatus` reports `failed` instead of leaving the row in
+    // `generated` forever.
+    if (opts.final) for (const o of outcomes) if (!o.ok) o.final = true;
 
     await this.db.deliveryAttempt.createMany({
       data: outcomes.map((o) => ({

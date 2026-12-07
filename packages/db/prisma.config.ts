@@ -20,6 +20,6 @@ export default defineConfig({
   datasource: {
     url:
       process.env.DATABASE_URL ??
-      'postgres://postgres:postgres@127.0.0.1:5433/complimenter',
+      'postgres://postgres:postgres@127.0.0.1:5434/complimenter',
   },
 });

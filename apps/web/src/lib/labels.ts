@@ -1,3 +1,12 @@
+export type Relationship = 'wife' |
+    'husband' |
+    'mother' |
+    'father' |
+    'partner' |
+    'friend' |
+    'other'
+
+
 export const RELATIONSHIP_LABELS: Record<string, string> = {
   wife: 'Жена',
   husband: 'Муж',

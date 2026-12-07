@@ -13,10 +13,8 @@ const EnvSchema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
   SESSION_REFRESH_DAYS: z.coerce.number().int().positive().default(15),
 
-  AUTH_GOOGLE_ID: z.string().optional(),
-  AUTH_GOOGLE_SECRET: z.string().optional(),
-  GOOGLE_IOS_CLIENT_ID: z.string().optional(),
-  GOOGLE_ANDROID_CLIENT_ID: z.string().optional(),
+  /// Max age of a Telegram Login Widget payload; older ones are treated as replays.
+  AUTH_TG_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(300),
 
   STORAGE_PROVIDER: z.enum(['s3', 'local']).default('local'),
   S3_ENDPOINT: z.string().optional(),
@@ -36,6 +34,8 @@ const EnvSchema = z.object({
 
   TG_BOT_TOKEN: z.string().optional(),
   TG_BOT_USERNAME: z.string().default('complimenter_bot'),
+  /// Local dev only: pull updates from Telegram instead of receiving a webhook.
+  TG_BOT_POLLING: z.coerce.boolean().default(false),
   TG_WEBHOOK_SECRET: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('noreply@example.com'),

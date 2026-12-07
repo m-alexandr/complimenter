@@ -100,6 +100,9 @@ export class ComplimentsService {
   /**
    * FR-4.5 / FR-4.6 / FR-4.7: manual generation happens synchronously in the
    * request, never touches next_run_at, and is rate limited.
+   *
+   * `sendToChannels: false` is the preview path — the text is generated and kept
+   * in the inbox so it can be read and judged, but nothing leaves the app.
    */
   async request(userId: string, personId: string, sendToChannels: boolean): Promise<ComplimentDto> {
     const person = await this.db.person.findFirst({
@@ -127,17 +130,55 @@ export class ComplimentsService {
     });
 
     if (sendToChannels) {
-      const channels = await this.connectedChannels(userId);
-      if (channels.length) {
-        await this.dispatcher.dispatch(row.id, channels).catch((e: Error) => {
-          this.log.pino.error({ complimentId: row.id, err: e.message }, 'manual dispatch failed');
-        });
-      }
+      // A manual send must report what happened: a preview that silently fails to
+      // deliver is indistinguishable from one that was never meant to be sent.
+      await this.sendNow(userId, row.id);
     }
 
-    this.log.pino.info({ userId, personId, complimentId: row.id, valid: generated.valid }, 'manual compliment created');
-    const fresh = await this.get(userId, row.id);
-    return fresh;
+    this.log.pino.info(
+      { userId, personId, complimentId: row.id, valid: generated.valid, sendToChannels },
+      'manual compliment created',
+    );
+    return this.get(userId, row.id);
+  }
+
+  /**
+   * FR-4.6/FR-5.1: deliver an existing compliment to every connected channel
+   * right now. Used both by "generate and send" and by "send this one" on the
+   * card, so a preview can be sent later without regenerating it.
+   *
+   * Returns the channels that were attempted and whether all of them succeeded;
+   * throws when there is nothing to send to, because that is a user-visible
+   * misconfiguration rather than a delivery failure.
+   */
+  async sendNow(
+    userId: string,
+    id: string,
+  ): Promise<{ channels: ChannelKey[]; delivered: boolean; error?: string }> {
+    const row = await this.db.compliment.findFirst({
+      where: { id, userId },
+      select: { id: true, status: true },
+    });
+    if (!row) throw ApiError.notFound('Комплимент не найден');
+
+    const channels = await this.connectedChannels(userId);
+    if (!channels.length) {
+      throw ApiError.conflict('Нет подключённых каналов — подключите Telegram или email');
+    }
+
+    const outcomes = await this.dispatcher.dispatch(row.id, channels, 1, { final: true });
+    const delivered = outcomes.length > 0 && outcomes.every((o) => o.ok);
+    if (!delivered) {
+      const failed = outcomes.filter((o) => !o.ok);
+      this.log.pino.warn({ userId, complimentId: row.id, failed }, 'manual send failed');
+    }
+    return {
+      channels,
+      delivered,
+      // Surfacing the reason is what makes a failed send actionable instead of
+      // a red button: "chat not found" means the channel must be reconnected.
+      error: delivered ? undefined : outcomes.find((o) => !o.ok)?.error,
+    };
   }
 
   /** §13: regenerate never delivers automatically and keeps the source text as a negative example. */
@@ -209,13 +250,13 @@ export class ComplimentsService {
   }
 
   private async connectedChannels(userId: string): Promise<ChannelKey[]> {
-    const rows = await this.db.schedule.findMany({
-      where: { userId, isActive: true },
-      select: { channels: true },
+    // An unverified connection is not connected (FR-5.5): sending to it would
+    // report a failure the user cannot explain.
+    const rows = await this.db.userChannel.findMany({
+      where: { userId, verifiedAt: { not: null } },
+      select: { channel: true },
     });
-    const set = new Set<ChannelKey>();
-    for (const r of rows) for (const c of r.channels as ChannelKey[]) set.add(c);
-    return [...set];
+    return [...new Set(rows.map((r) => r.channel as ChannelKey))];
   }
 }
 

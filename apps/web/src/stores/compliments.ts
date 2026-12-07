@@ -8,6 +8,7 @@ interface ComplimentsState {
   loading: boolean;
   fetch(opts?: { personId?: string; reset?: boolean }): Promise<void>;
   request(personId: string, sendToChannels?: boolean): Promise<Compliment>;
+  send(id: string): Promise<{ channels: string[]; delivered: boolean }>;
   feedback(
     id: string,
     input: { feedback: 'positive' | 'negative' | null; reason?: string; note?: string },
@@ -38,8 +39,17 @@ export const useComplimentsStore = create<ComplimentsState>((set, get) => ({
   },
   async request(personId, sendToChannels = false) {
     const c = await api.post<Compliment>('/compliments/request', { personId, sendToChannels });
+    // A sent compliment arrives with its final status, so replace rather than
+    // prepend blindly: the optimistic entry would show 'generated' forever.
     set({ items: [c, ...get().items] });
     return c;
+  },
+  async send(id) {
+    const result = await api.post<{ channels: string[]; delivered: boolean }>(`/compliments/${id}/send`);
+    // Re-read the row: the dispatcher settles status/deliveredAt server-side.
+    const fresh = await api.get<Compliment>(`/compliments/${id}`);
+    set({ items: get().items.map((c) => (c.id === id ? fresh : c)) });
+    return result;
   },
   async feedback(id, input) {
     // Optimistic update (§17.2): the card reflects the vote immediately.

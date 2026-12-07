@@ -42,6 +42,11 @@ export class ComplimentsController {
     return this.compliments.get(user.id, id);
   }
 
+  @Post(':id/send')
+  send(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.compliments.sendNow(user.id, id);
+  }
+
   @Post(':id/regenerate')
   regenerate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.compliments.regenerate(user.id, id);

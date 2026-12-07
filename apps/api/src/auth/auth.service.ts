@@ -3,8 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { type Db } from '@org/db';
 import { DB } from '../db/db.module';
 import { SessionService } from './session.service';
-import { GoogleVerifier, type GoogleIdentity } from './google-verifier';
+import { TelegramVerifier, type TelegramIdentity } from './telegram-verifier';
 import { ApiError } from '../common/errors/api-error';
+import { env } from '../config/env';
 import { MOBILE_CODE_TTL_SECONDS } from '@org/shared';
 
 @Injectable()
@@ -12,33 +13,36 @@ export class AuthService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly sessions: SessionService,
-    private readonly google: GoogleVerifier,
+    private readonly telegram: TelegramVerifier,
   ) {}
 
-  async upsertUser(identity: GoogleIdentity): Promise<{ id: string; timezone: string }> {
-    const row = await this.db.user.upsert({
-      where: { googleSub: identity.sub },
-      create: {
-        googleSub: identity.sub,
-        email: identity.email,
-        name: identity.name,
-        avatarUrl: identity.picture,
-      },
-      update: {
-        email: identity.email,
-        name: identity.name,
-        avatarUrl: identity.picture,
-        updatedAt: new Date(),
-      },
+  /** Upsert by Telegram id; the @username and display name follow the latest login. */
+  async upsertTelegramUser(identity: TelegramIdentity): Promise<{ id: string; timezone: string }> {
+    const data = {
+      tgId: identity.id,
+      tgUsername: identity.username,
+      name: identity.name,
+      avatarUrl: identity.photoUrl,
+    };
+    return this.db.user.upsert({
+      where: { tgId: identity.id },
+      create: data,
+      update: { ...data, updatedAt: new Date() },
       select: { id: true, timezone: true },
     });
-    return row;
   }
 
-  /** FR §8.2 step 3-4: verify idToken and mint a one-time exchange code. */
-  async createMobileCode(idToken: string): Promise<{ code: string }> {
-    const identity = await this.google.verifyIdToken(idToken);
-    const user = await this.upsertUser(identity);
+  /** Web login: the widget payload is already signed, so this straight to a session. */
+  async loginWithTelegram(payload: Parameters<TelegramVerifier['verifyLogin']>[0]) {
+    const identity = await this.telegram.verifyLogin(payload);
+    const user = await this.upsertTelegramUser(identity);
+    return this.sessions.create(user.id);
+  }
+
+  /** FR §8.2 step 3-4: verify the Telegram payload and mint a one-time exchange code. */
+  async createMobileCode(payload: Parameters<TelegramVerifier['verifyMobileLogin']>[0]): Promise<{ code: string }> {
+    const identity = await this.telegram.verifyMobileLogin(payload);
+    const user = await this.upsertTelegramUser(identity);
 
     const code = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + MOBILE_CODE_TTL_SECONDS * 1000);
@@ -46,6 +50,23 @@ export class AuthService {
       data: { code: this.sessions.hashOneTime(code), userId: user.id, expiresAt },
     });
     return { code };
+  }
+
+  /**
+   * Local development only: the Login Widget needs a BotFather domain, so
+   * localhost gets this one-click path instead. Blocked in production.
+   */
+  async devLogin(): Promise<{ token: string; expires: Date }> {
+    if (env.NODE_ENV === 'production') {
+      throw ApiError.forbidden('Dev-вход отключён');
+    }
+    const user = await this.upsertTelegramUser({
+      id: '0',
+      username: 'dev_user',
+      name: 'Dev User',
+      photoUrl: null,
+    });
+    return this.sessions.create(user.id);
   }
 
   /** FR §8.2 step 8-9: consume the code exactly once and create a session. */

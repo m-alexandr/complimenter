@@ -64,6 +64,7 @@ export class MeController {
       id: u.id,
       email: u.email,
       name: u.name,
+      tgUsername: u.tgUsername,
       avatarUrl: u.avatarUrl,
       timezone: u.timezone,
       limits: {

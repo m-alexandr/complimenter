@@ -2,9 +2,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMeStore } from '@/stores/me';
-import { useEffect, useState } from 'react';
+import { useAuthStore } from '@/stores/auth';
+import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
-import { ApiClientError } from '@/lib/api';
+import { SESSION_EXPIRED_EVENT } from '@/lib/api';
+import { LoginScreen, SessionError, SessionSplash } from '@/components/login-screen';
 
 const NAV = [
   { href: '/', label: 'Инбокс' },
@@ -13,17 +15,42 @@ const NAV = [
   { href: '/settings', label: 'Настройки' },
 ];
 
+/** Routes that render their own screen without a session. */
+const PUBLIC_ROUTES = ['/auth/', '/unauthorized'];
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { me, fetch } = useMeStore();
+  const { me, status, error, fetch } = useMeStore();
+
+  const isPublicRoute = PUBLIC_ROUTES.some((p) => pathname?.startsWith(p));
 
   useEffect(() => {
-    fetch().catch(() => undefined);
-  }, [fetch]);
+    if (isPublicRoute) return;
+    // The session cookie is HttpOnly, so the only trustworthy answer is `/api/me`.
+    void fetch();
+  }, [fetch, isPublicRoute]);
 
-  const isMobileAuth = pathname?.startsWith('/auth/');
+  // A late 401 from any store (session expired/revoked) sends the user back to
+  // the login screen even mid-navigation.
+  useEffect(() => {
+    const onExpired = () => useMeStore.setState({ me: null, status: 'anonymous' });
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
 
-  if (isMobileAuth) return <>{children}</>;
+  if (isPublicRoute) return <>{children}</>;
+
+  // Fail closed: nothing but the login screen renders until the API confirms a
+  // session. `idle`/`loading` are the first render and a refetch respectively.
+  if (status === 'idle' || status === 'loading') return <SessionSplash />;
+
+  if (status === 'error') {
+    return <SessionError message={error} onRetry={() => void fetch()} />;
+  }
+
+  if (status === 'anonymous' || !me) {
+    return <LoginScreen next={pathname} />;
+  }
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4">
@@ -47,63 +74,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
       <main className="flex-1 py-6">{children}</main>
-      {me ? (
-        <footer className="border-t py-4 text-xs text-[var(--color-muted)]">{me.email}</footer>
-      ) : (
-        <footer className="border-t py-4 text-xs text-[var(--color-muted)]">
-          <LoginPrompt />
-        </footer>
-      )}
+      <footer className="flex items-center justify-between gap-3 border-t py-4 text-xs text-[var(--color-muted)]">
+        <span>{displayName(me)}</span>
+        <SignOutButton />
+      </footer>
     </div>
   );
 }
 
-function LoginPrompt() {
-  const [error, setError] = useLoginState();
+/** Telegram has no email, so fall back to @username and then to the provider name. */
+function displayName(me: { name: string | null; email: string | null; tgUsername: string | null }) {
+  if (me.name) return me.name;
+  if (me.tgUsername) return `@${me.tgUsername}`;
+  return me.email ?? 'Telegram';
+}
+
+function SignOutButton() {
+  const logout = useAuthStore((s) => s.logout);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span>Вы не авторизованы.</span>
-      <button
-        className="rounded-lg bg-[var(--color-primary)] px-3 py-1 text-[var(--color-primary-foreground)]"
-        onClick={() => void login(setError)}
-      >
-        Войти через Google
-      </button>
-      {error ? <span className="text-[var(--color-danger)]">{error}</span> : null}
-    </div>
+    <button className="hover:underline" onClick={() => void logout()}>
+      Выйти
+    </button>
   );
-}
-
-function useLoginState() {
-  return useState<string | null>(null);
-}
-
-async function login(setError: (v: string | null) => void) {
-  try {
-    // No Google keys yet: the dev stub issues a session for a demo user so the
-    // whole UI stays usable. Replace with a real OAuth redirect later.
-    const { code } = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api'}/auth/mobile`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ idToken: 'dev:dev-user:dev@example.com' }),
-      },
-    ).then((r) => r.json() as Promise<{ code: string }>);
-
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api'}/auth/mobile/exchange`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code }),
-      },
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    window.location.reload();
-  } catch (e) {
-    setError(e instanceof ApiClientError ? e.message : 'Не удалось войти');
-  }
 }

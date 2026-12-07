@@ -35,8 +35,12 @@ export default function SettingsPage() {
       {me ? (
         <Card className="space-y-3">
           <div className="text-sm">
-            <div className="font-medium">{me.name ?? me.email}</div>
-            <div className="text-[var(--color-muted)]">{me.email}</div>
+            <div className="font-medium">
+              {me.name ?? (me.tgUsername ? `@${me.tgUsername}` : 'Аккаунт')}
+            </div>
+            <div className="text-[var(--color-muted)]">
+              {me.email ?? (me.tgUsername ? `Telegram: @${me.tgUsername}` : 'Вы вошли через Telegram')}
+            </div>
           </div>
           <div className="grid gap-2 text-sm sm:grid-cols-2">
             <div>Профили: {me.limits.persons.used} / {me.limits.persons.max}</div>

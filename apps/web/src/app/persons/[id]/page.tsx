@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { RELATIONSHIP_LABELS } from '@/lib/labels';
 import { formatDateTime } from '@/lib/utils';
+import { GenerateCompliment } from '@/components/generate-compliment';
 
 export default function PersonPage() {
   const { id } = useParams<{ id: string }>();
@@ -74,6 +75,8 @@ export default function PersonPage() {
           </Button>
         </Card>
       ) : null}
+
+      <GenerateCompliment personId={id} personName={person.name} />
 
       <div className="grid gap-3 sm:grid-cols-4">
         {[

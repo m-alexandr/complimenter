@@ -1,13 +1,20 @@
 'use client';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Compliment } from '@/lib/api';
+import { api, ApiClientError, type Compliment } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/input';
-import { REASON_LABELS } from '@/lib/labels';
+import { REASON_LABELS, CHANNEL_LABELS } from '@/lib/labels';
 import { formatDateTime } from '@/lib/utils';
+
+const STATUS_LABELS: Record<string, string> = {
+  generated: 'не отправлен',
+  delivered: 'отправлен',
+  partially_delivered: 'отправлен частично',
+  failed: 'не доставлен',
+};
 
 export default function ComplimentPage() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +23,8 @@ export default function ComplimentPage() {
   const [note, setNote] = useState('');
   const [showReasons, setShowReasons] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sendNotice, setSendNotice] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     // GET also stamps read_at (FR-7.2).
@@ -42,6 +51,28 @@ export default function ComplimentPage() {
     }
   }
 
+  async function sendNow() {
+    setBusy(true);
+    setSendError(null);
+    setSendNotice(null);
+    try {
+      const result = await api.post<{ channels: string[]; delivered: boolean }>(
+        `/compliments/${id}/send`,
+      );
+      // The dispatcher settles status server-side; re-read instead of guessing.
+      setItem(await api.get<Compliment>(`/compliments/${id}`));
+      setSendNotice(
+        result.delivered
+          ? `Отправлено: ${result.channels.map((c) => CHANNEL_LABELS[c] ?? c).join(', ')}`
+          : 'Отправка не удалась — проверьте каналы доставки',
+      );
+    } catch (e) {
+      setSendError(e instanceof ApiClientError ? e.message : 'Не удалось отправить');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function regenerate() {
     setBusy(true);
     try {
@@ -59,7 +90,7 @@ export default function ComplimentPage() {
           <span className="font-medium text-[var(--color-foreground)]">{item.personName}</span>
           <span>·</span>
           <span>{formatDateTime(item.generatedAt)}</span>
-          <Badge>{item.status}</Badge>
+          <Badge>{STATUS_LABELS[item.status] ?? item.status}</Badge>
           {item.source === 'manual_request' ? <Badge>по запросу</Badge> : null}
         </div>
         <p className="text-lg leading-relaxed">{item.text}</p>
@@ -123,9 +154,19 @@ export default function ComplimentPage() {
         ) : null}
       </Card>
 
-      <Button variant="secondary" disabled={busy} onClick={() => void regenerate()}>
-        {busy ? 'Генерируем…' : 'Запросить другой вариант'}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" disabled={busy} onClick={() => void regenerate()}>
+          {busy ? 'Генерируем…' : 'Запросить другой вариант'}
+        </Button>
+        {item.status === 'generated' || item.status === 'failed' ? (
+          <Button disabled={busy} onClick={() => void sendNow()}>
+            {busy ? 'Отправляем…' : 'Отправить сейчас'}
+          </Button>
+        ) : null}
+      </div>
+
+      {sendNotice ? <p className="text-sm text-[var(--color-primary)]">{sendNotice}</p> : null}
+      {sendError ? <p className="text-sm text-[var(--color-danger)]">{sendError}</p> : null}
     </div>
   );
 }

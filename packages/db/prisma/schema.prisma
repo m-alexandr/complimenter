@@ -85,8 +85,13 @@ enum AttemptStatus {
 
 model User {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  googleSub String   @unique @map("google_sub")
-  email     String
+  /// Telegram user id. Kept as text: 64-bit values do not survive JSON round-trips.
+  tgId       String?  @unique @map("tg_id")
+  tgUsername String?  @map("tg_username")
+  /// Reserved for a future Google login; Telegram users leave it null.
+  googleSub String?  @unique @map("google_sub")
+  /// Telegram does not expose email, so it is only known once a user adds one.
+  email     String?
   name      String?
   avatarUrl String?  @map("avatar_url")
   timezone  String   @default("Europe/Moscow")
@@ -101,6 +106,7 @@ model User {
   compliments      Compliment[]
   mobileAuthCodes  MobileAuthCode[]
   tgConnectCodes   TgConnectCode[]
+  tgLoginCodes     TgLoginCode[]
   emailVerifyCodes EmailVerifyCode[]
   rateLimits       RateLimit[]
 
@@ -166,6 +172,24 @@ model TgConnectCode {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("tg_connect_codes")
+}
+
+/// Deep-link login: the browser shows a code, the user sends `/start <code>` to
+/// the bot, the API binds the Telegram identity and the browser polls for the
+/// session. Works without a public HTTPS domain, so it is the localhost path.
+model TgLoginCode {
+  code        String    @id
+  /// Filled once the bot has confirmed the code.
+  userId      String?   @map("user_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  /// Set when the browser has collected the session; a code mints one only.
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("tg_login_codes")
 }
 
 model EmailVerifyCode {
